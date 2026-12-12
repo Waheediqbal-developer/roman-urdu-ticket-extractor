@@ -93,8 +93,8 @@ ds_val = Dataset.from_list([to_pc(d) for d in val])
 model = AutoModelForCausalLM.from_pretrained(BASE, dtype=torch.float32, device_map="cuda:0")
 cfg = SFTConfig(
     output_dir=f"{OUT}/lora", num_train_epochs=3, per_device_train_batch_size=16, gradient_accumulation_steps=1,
-    learning_rate=2e-4, lr_scheduler_type="cosine", warmup_ratio=0.05, weight_decay=0.0,
-    fp16=True, logging_steps=20, eval_strategy="epoch", save_strategy="no", report_to="none",
+    learning_rate=2e-4, lr_scheduler_type="cosine", warmup_steps=0.05, weight_decay=0.0,
+    fp16=True, bf16=False, logging_steps=20, eval_strategy="epoch", save_strategy="no", report_to="none",
     max_length=512, completion_only_loss=True, seed=7)
 lora = LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
                   target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"])
