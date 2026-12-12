@@ -120,8 +120,11 @@ api.upload_folder(folder_path=f"{OUT}/merged", repo_id=HUB_REPO, commit_message=
 api.upload_file(path_or_fileobj=f"{OUT}/results.json", path_in_repo="results.json", repo_id=HUB_REPO)
 print("https://huggingface.co/" + HUB_REPO)"""),
 code("""# GGUF (8-bit) copy for a small CPU server; no compilation needed for q8_0
-!git clone -q --depth 1 https://github.com/ggml-org/llama.cpp && pip -q install -r llama.cpp/requirements/requirements-convert_hf_to_gguf.txt
+# llama.cpp's requirements file pins transformers 4.x, which cannot read a tokenizer saved by transformers 5,
+# so install only the converter's own package and keep the libraries already here
+!git clone -q --depth 1 https://github.com/ggml-org/llama.cpp && pip -q install sentencepiece ./llama.cpp/gguf-py
 !python llama.cpp/convert_hf_to_gguf.py {OUT}/merged --outtype q8_0 --outfile {OUT}/tickets-q8_0.gguf
+assert os.path.isfile(f"{OUT}/tickets-q8_0.gguf"), "GGUF conversion failed; see the output above"
 api.upload_file(path_or_fileobj=f"{OUT}/tickets-q8_0.gguf", path_in_repo="tickets-q8_0.gguf", repo_id=HUB_REPO)
 print("done")"""),
 ]
@@ -129,3 +132,28 @@ nb = nbf.v4.new_notebook(cells=cells, metadata={"kernelspec": {"name": "python3"
 out = Path(__file__).with_name("train_kaggle.ipynb")
 nbf.write(nb, out)
 print("wrote", out)
+
+gguf_cells = [
+md("""# GGUF export of the published model (CPU, about 5 minutes)
+
+Converts **Waheed007/qwen2.5-0.5b-roman-urdu-tickets** to an 8-bit GGUF file for a small CPU server and uploads it
+to the same repo. No GPU needed. **Before running:** Internet **on**, and the **HF_TOKEN** secret attached."""),
+code("""import os
+from kaggle_secrets import UserSecretsClient
+from huggingface_hub import HfApi, login, snapshot_download
+HUB_REPO = "Waheed007/qwen2.5-0.5b-roman-urdu-tickets"
+OUT = "/kaggle/working"
+login(token=UserSecretsClient().get_secret("HF_TOKEN"))
+snapshot_download(HUB_REPO, local_dir=f"{OUT}/merged", allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja"])
+print(sorted(os.listdir(f"{OUT}/merged")))"""),
+code("""# install only the converter's package: llama.cpp's requirements file would downgrade transformers
+!git clone -q --depth 1 https://github.com/ggml-org/llama.cpp && pip -q install sentencepiece ./llama.cpp/gguf-py
+!python llama.cpp/convert_hf_to_gguf.py {OUT}/merged --outtype q8_0 --outfile {OUT}/tickets-q8_0.gguf
+assert os.path.isfile(f"{OUT}/tickets-q8_0.gguf"), "GGUF conversion failed; see the output above"
+HfApi().upload_file(path_or_fileobj=f"{OUT}/tickets-q8_0.gguf", path_in_repo="tickets-q8_0.gguf", repo_id=HUB_REPO)
+print(f"done: {os.path.getsize(f'{OUT}/tickets-q8_0.gguf') / 1e6:.0f} MB uploaded to https://huggingface.co/{HUB_REPO}")"""),
+]
+gnb = nbf.v4.new_notebook(cells=gguf_cells, metadata=nb.metadata)
+gout = Path(__file__).with_name("gguf_kaggle.ipynb")
+nbf.write(gnb, gout)
+print("wrote", gout)
