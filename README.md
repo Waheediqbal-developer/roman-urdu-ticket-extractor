@@ -40,4 +40,23 @@ Hugging Face Hub.
 
 ## Results
 
-To be filled in from the training run.
+On the 100 hand-written test messages (Kaggle T4, greedy decoding, batch of 16):
+
+| Model | Valid JSON | Exact match | Fields correct | Issues F1 | Seconds / message |
+|---|---|---|---|---|---|
+| Qwen2.5-0.5B, zero-shot | 100% | 0% | 52.5% | 0.295 | 0.32 |
+| Qwen2.5-0.5B, 3 examples in the prompt | 100% | 2% | 70.7% | 0.317 | 0.23 |
+| Qwen2.5-7B (4-bit), 3 examples in the prompt | 100% | 45% | 91.7% | 0.749 | 1.45 |
+| **Qwen2.5-0.5B, LoRA fine-tuned (this repo)** | **100%** | **40%** | **91.9%** | **0.734** | **0.23** |
+
+- The fine-tuned 0.5B model matches the 14× larger 7B model on fields correct and issue F1,
+  and runs about 6× faster, small enough for a free CPU server.
+- Fine-tuning moved exact match from 0% to 40%: phone and name are now 100%, urgency 95%,
+  budget 95%, area 95%. The weakest fields are device and request type (86% each).
+- On the generated validation set the same model scores 99.3% exact match. The gap to 40% on
+  the hand-written set shows how much easier generated text is than real messages, which is
+  why the headline numbers use the hand-written set.
+
+Training: 20 minutes on one T4, 8.8M trainable parameters (1.75% of the model).
+Model: [Waheed007/qwen2.5-0.5b-roman-urdu-tickets](https://huggingface.co/Waheed007/qwen2.5-0.5b-roman-urdu-tickets).
+`notebooks/gguf_kaggle.ipynb` exports an 8-bit GGUF copy for CPU serving.
