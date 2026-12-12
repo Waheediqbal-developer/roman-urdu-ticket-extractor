@@ -24,6 +24,12 @@ BASE = "Qwen/Qwen2.5-0.5B-Instruct"
 BIG = "Qwen/Qwen2.5-7B-Instruct"
 HUB_REPO = "Waheed007/qwen2.5-0.5b-roman-urdu-tickets"
 OUT = "/kaggle/working"
+try:  # log in early: faster, non-rate-limited model downloads
+    from kaggle_secrets import UserSecretsClient
+    from huggingface_hub import login
+    login(token=UserSecretsClient().get_secret("HF_TOKEN"))
+except Exception as e:
+    print("HF login skipped:", e)
 load = lambda p: [json.loads(l) for l in open(p, encoding="utf-8")]
 train, val, test = load("repo/data/train.jsonl"), load("repo/data/val.jsonl"), load("repo/data/test.jsonl")
 print(len(train), len(val), len(test), torch.cuda.get_device_name(0))"""),
@@ -60,11 +66,11 @@ def run(name, model, tok, shots=None):
         RESULTS[f"{name}/{split}"] = r
         report(f"{name} [{split}]", r)
         with open(f"{OUT}/preds_{name}_{split}.jsonl", "w", encoding="utf-8") as f:
-            for d, p in zip(data, preds): f.write(json.dumps({"text": d.get("text", d["messages"][1]["content"]), "pred": p, "label": d["label"]}, ensure_ascii=False) + "\\n")
+            for d, p in zip(data, preds): f.write(json.dumps({"text": (d["text"] if "text" in d else d["messages"][1]["content"]), "pred": p, "label": d["label"]}, ensure_ascii=False) + "\\n")
     json.dump(RESULTS, open(f"{OUT}/results.json", "w"), indent=2)"""),
 md("## Baselines"),
 code("""tok = AutoTokenizer.from_pretrained(BASE)
-base = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.float16, device_map="cuda:0")
+base = AutoModelForCausalLM.from_pretrained(BASE, dtype=torch.float16, device_map="cuda:0")
 run("base-0.5b-zero-shot", base, tok)
 run("base-0.5b-few-shot", base, tok, SHOTS)
 del base; torch.cuda.empty_cache()"""),
@@ -84,7 +90,7 @@ def to_pc(d):  # prompt-completion format: the loss covers only the assistant's 
 
 ds_train = Dataset.from_list([to_pc(d) for d in train])
 ds_val = Dataset.from_list([to_pc(d) for d in val])
-model = AutoModelForCausalLM.from_pretrained(BASE, torch_dtype=torch.float32, device_map="cuda:0")
+model = AutoModelForCausalLM.from_pretrained(BASE, dtype=torch.float32, device_map="cuda:0")
 cfg = SFTConfig(
     output_dir=f"{OUT}/lora", num_train_epochs=3, per_device_train_batch_size=16, gradient_accumulation_steps=1,
     learning_rate=2e-4, lr_scheduler_type="cosine", warmup_ratio=0.05, weight_decay=0.0,
